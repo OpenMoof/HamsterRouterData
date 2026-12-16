@@ -145,6 +145,6 @@ you credit the sources and share changed versions of the data under the same lic
 
 Please show this credit in your app:
 
-> © OpenStreetMap contributors · Elevation: Copernicus DEM
+> © OpenStreetMap contributors · Elevation: Copernicus DEM · HamsterRouterData
 
 The full notices are in [NOTICE](NOTICE). Keep that file when you pass the data on.
