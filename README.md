@@ -1,7 +1,7 @@
 # 🐹 HamsterRouterData
 
 **Offline address search and routing data for Europe, small enough for a phone.**
-All 44 countries together take about 630 MB.
+All 44 countries together take about 640 MB.
 
 - **95 million addresses** with street, house number, postcode and position
 - **9 million places**: shops, restaurants, stations, sights and more
@@ -18,22 +18,24 @@ BASE=https://raw.githubusercontent.com/OpenMoof/HamsterRouterData/main
 CC=de
 
 curl -sf "$BASE/index.json" -o index.json
-for kind in addresses poi graph; do
+for kind in addresses poi graph centres borders; do
   file=$(jq -r ".countries.$CC.files.$kind.name" index.json)
   jq -r ".countries.$CC.files.$kind.parts[].sha256" index.json |
     sed -E "s|^(..)|$BASE/parts/\1/\1|" | xargs curl -sf > "$file"
 done
 ```
 
-For Germany this gives you three files:
+For Germany this gives you five files:
 
 | File | What it is for |
 |---|---|
 | `de.ham` | Address search |
 | `de-poi.ham` | Places |
 | `de-graph.ham` | Routing |
+| `de-centres.ham` | Where each postcode is |
+| `de-borders.ham` | Routes into other countries |
 
-Always take all three from the same version of this repository.
+Always take all of them from the same version of this repository.
 
 ## Countries
 
@@ -45,42 +47,42 @@ Always take all three from the same version of this repository.
 | Belarus | `by` | 7 MB |
 | Belgium | `be` | 12 MB |
 | Bosnia and Herzegovina | `ba` | 3 MB |
-| Bulgaria | `bg` | 4 MB |
+| Bulgaria | `bg` | 5 MB |
 | Croatia | `hr` | 4 MB |
 | Cyprus | `cy` | 1 MB |
-| Czechia | `cz` | 17 MB |
+| Czechia | `cz` | 18 MB |
 | Denmark | `dk` | 10 MB |
 | Estonia | `ee` | 2 MB |
 | Faroe Islands | `fo` | < 1 MB |
 | Finland | `fi` | 15 MB |
-| France, Monaco | `fr` | 88 MB |
+| France, Monaco | `fr` | 89 MB |
 | Georgia | `ge` | 3 MB |
-| Germany | `de` | 94 MB |
-| Great Britain, Isle of Man, Channel Islands | `gb` | 34 MB |
+| Germany | `de` | 95 MB |
+| Great Britain, Isle of Man, Channel Islands | `gb` | 35 MB |
 | Greece | `gr` | 10 MB |
 | Hungary | `hu` | 7 MB |
 | Iceland | `is` | 1 MB |
 | Ireland, Northern Ireland | `ie` | 5 MB |
-| Italy, San Marino, Vatican City | `it` | 45 MB |
+| Italy, San Marino, Vatican City | `it` | 46 MB |
 | Kosovo | `xk` | 2 MB |
 | Latvia | `lv` | 3 MB |
 | Lithuania | `lt` | 6 MB |
 | Luxembourg | `lu` | 1 MB |
 | Malta | `mt` | < 1 MB |
-| Moldova | `md` | 3 MB |
+| Moldova | `md` | 4 MB |
 | Montenegro | `me` | < 1 MB |
 | Netherlands | `nl` | 24 MB |
 | North Macedonia | `mk` | < 1 MB |
 | Norway | `no` | 15 MB |
-| Poland | `pl` | 41 MB |
-| Portugal | `pt` | 11 MB |
-| Romania | `ro` | 9 MB |
+| Poland | `pl` | 42 MB |
+| Portugal | `pt` | 12 MB |
+| Romania | `ro` | 10 MB |
 | Serbia | `rs` | 9 MB |
 | Slovakia | `sk` | 8 MB |
 | Slovenia | `si` | 4 MB |
 | Spain | `es` | 41 MB |
-| Sweden | `se` | 15 MB |
-| Switzerland, Liechtenstein | `ch` | 12 MB |
+| Sweden | `se` | 16 MB |
+| Switzerland, Liechtenstein | `ch` | 13 MB |
 | Turkey | `tr` | 22 MB |
 | Ukraine | `ua` | 20 MB |
 
@@ -130,11 +132,11 @@ cache it forever. After an update you only download the shards that are new.
 | `osm` | Date of the OpenStreetMap data |
 | `box` | Where the country is: west, south, east, north |
 | `areas` of a country | The same for each postcode area, such as `80` for 80331 Munich |
-| `files` | `addresses`, `poi`, `graph`, and `places`: a list of all towns with their areas |
+| `files` | `addresses`, `poi`, `graph`, `centres`, `borders`, and `places`: a list of all towns with their areas |
 | `parts` | The shards in order. The path is `parts/<first 2 characters>/<sha256>` |
 | `areas` of a shard | The areas it is for. Without it, the shard is for the whole country |
 
-The areas are there for downloading only a region later. HamsterRouter cannot open incomplete files yet.
+HamsterRouter opens incomplete files too: it downloads a shard when it first needs something in it.
 
 </details>
 
