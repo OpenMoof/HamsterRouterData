@@ -1,0 +1,165 @@
+name: Update map data
+
+on:
+  schedule:
+    - cron: "17 1 1,15 * *" # all countries, on the 1st and the 15th of every month
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: What to update
+        type: choice
+        default: small (under 5 MB each)
+        options:
+          - all
+          - small (under 5 MB each)
+          - medium (5 to 20 MB each)
+          - large (over 20 MB each)
+          - al - Albania
+          - ad - Andorra
+          - at - Austria
+          - by - Belarus
+          - be - Belgium
+          - ba - Bosnia and Herzegovina
+          - bg - Bulgaria
+          - hr - Croatia
+          - cy - Cyprus
+          - cz - Czechia
+          - dk - Denmark
+          - ee - Estonia
+          - fo - Faroe Islands
+          - fi - Finland
+          - fr - France, Monaco
+          - ge - Georgia
+          - de - Germany
+          - gr - Greece
+          - hu - Hungary
+          - is - Iceland
+          - ie - Ireland, Northern Ireland
+          - it - Italy, San Marino, Vatican City
+          - xk - Kosovo
+          - lv - Latvia
+          - lt - Lithuania
+          - lu - Luxembourg
+          - mt - Malta
+          - md - Moldova
+          - me - Montenegro
+          - nl - Netherlands
+          - mk - North Macedonia
+          - no - Norway
+          - pl - Poland
+          - pt - Portugal
+          - ro - Romania
+          - rs - Serbia
+          - sk - Slovakia
+          - si - Slovenia
+          - es - Spain
+          - se - Sweden
+          - ch - Switzerland, Liechtenstein
+          - tr - Turkey
+          - ua - Ukraine
+          - gb - Great Britain, Isle of Man, Channel Islands
+      several:
+        description: "Or several countries by their codes, such as: de at ch"
+        type: string
+
+# never two updates at a time, a later one waits
+concurrency: update
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      countries: ${{ steps.plan.outputs.countries }}
+    steps:
+      - id: plan
+        env:
+          SCOPE: ${{ inputs.scope || 'all' }}
+          SEVERAL: ${{ inputs.several }}
+        run: |
+          case "${SEVERAL:-$SCOPE}" in
+            all) wanted='true' ;;
+            small*) wanted='.mb < 5' ;;
+            medium*) wanted='.mb >= 5 and .mb <= 20' ;;
+            large*) wanted='.mb > 20' ;;
+            *) wanted='.code | IN($codes[])' ;;
+          esac
+          codes=$(jq -cn --arg text "${SEVERAL:-${SCOPE%% *}}" '[$text | scan("[a-z]+")]')
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/index.json" > index.json
+          # the smallest first
+          countries=$(jq -c --argjson codes "$codes" "
+            [.countries | to_entries[] | {code: .key, mb: ([.value.files[].size] | add / 1e6)}]
+            | sort_by(.mb) | map(select($wanted).code)" index.json)
+          echo "$countries"
+          if [ "$countries" = "[]" ]; then echo "::error::No such country"; exit 1; fi
+          echo "countries=$countries" >> "$GITHUB_OUTPUT"
+
+  update:
+    needs: plan
+    name: ${{ matrix.country }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    strategy:
+      max-parallel: 1 # every country builds on the commit of the one before
+      fail-fast: false
+      matrix:
+        country: ${{ fromJSON(needs.plan.outputs.countries) }}
+    env:
+      COUNTRY: ${{ matrix.country }}
+      HAMSTER_HOME: /home/runner/hamster
+      DOTNET_GCHeapHardLimit: "0x280000000" # 10 of the 16 GB
+    steps:
+      # Encoder and router are private, but everybody can read the logs of this repository and download what it caches or
+      # uploads. So: quiet.sh around everything that runs them, no actions/cache, no actions/upload-artifact.
+      - name: Get the encoder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OpenMoof/HamsterEncoder
+          token: ${{ secrets.ENCODER_TOKEN }}
+          path: HamsterEncoder
+          persist-credentials: false
+      - name: Get the router
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OpenMoof/HamsterRouterEngine
+          token: ${{ secrets.ENCODER_TOKEN }}
+          path: HamsterRouter
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Install osmium and make room
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq osmium-tool > /dev/null
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL # Germany needs about 20 GB
+          df -h /
+
+      - name: Build
+        run: HamsterEncoder/scripts/quiet.sh build-country.sh "$COUNTRY"
+
+      - name: Get the map data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # with the countries before this one
+          path: HamsterRouterData
+          fetch-depth: 2
+          filter: blob:none
+      - name: Put the country in
+        run: HamsterEncoder/scripts/quiet.sh update-store.sh "$COUNTRY"
+      - name: Push
+        working-directory: HamsterRouterData
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.json parts
+          if git diff --cached --quiet; then echo "Nothing has changed"; exit 0; fi
+          git diff --cached --shortstat
+          # One commit for all updates, replaced every time: GitHub wants repositories under 10 GB, and the old data of
+          # every update would stay in the history. A commit of somebody else is never replaced.
+          amend=()
+          if [ "$(git log -1 --format=%ae)" = "$(git config user.email)" ]; then amend=(--amend --reset-author); fi
+          git commit -q "${amend[@]}" -m "Update map data ($(date +%F))"
+          git push -q --force-with-lease origin HEAD:main
+          df -h /
