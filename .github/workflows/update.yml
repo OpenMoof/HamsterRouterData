@@ -111,8 +111,8 @@ jobs:
       HAMSTER_HOME: /home/runner/hamster
       DOTNET_GCHeapHardLimit: "0x280000000" # 10 of the 16 GB
     steps:
-      # Encoder and router are private, but everybody can read the logs of this repository and download what it caches or
-      # uploads. So: quiet.sh around everything that runs them, no actions/cache, no actions/upload-artifact.
+      # Encoder and router are private, but everybody can download what this repository caches or uploads. So: no
+      # actions/cache, no actions/upload-artifact.
       - name: Get the encoder
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,7 +137,7 @@ jobs:
           df -h /
 
       - name: Build
-        run: HamsterEncoder/scripts/quiet.sh build-country.sh "$COUNTRY"
+        run: HamsterEncoder/scripts/build-country.sh "$COUNTRY"
 
       - name: Get the map data
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,7 +147,7 @@ jobs:
           fetch-depth: 2
           filter: blob:none
       - name: Put the country in
-        run: HamsterEncoder/scripts/quiet.sh update-store.sh "$COUNTRY"
+        run: HamsterEncoder/scripts/update-store.sh "$COUNTRY"
       - name: Push
         working-directory: HamsterRouterData
         run: |
